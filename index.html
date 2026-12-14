@@ -1,1 +1,203 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>اسکنر حرفه‌ای</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        :root {
+            --primary: #007bff;
+            --success: #28a745;
+            --danger: #dc3545;
+            --dark: #343a40;
+            --light: #f8f9fa;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, Arial, sans-serif; }
+        body { background-color: #e9ecef; color: var(--dark); padding: 15px; display: flex; justify-content: center; }
+        
+        .app-container { width: 100%; max-width: 500px; background: white; border-radius: 15px; box-shadow: 0 10px 20px rgba(0,0,0,0.1); overflow: hidden; }
+        
+        .header { background: var(--primary); color: white; padding: 20px; text-align: center; }
+        .header h1 { font-size: 20px; }
 
+        .scanner-area { padding: 15px; }
+        #reader { width: 100%; border-radius: 10px; overflow: hidden; border: 2px dashed #ccc; background: #000; min-height: 250px; position: relative; }
+        
+        .controls { display: flex; gap: 10px; margin-top: 15px; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; color: white; display: flex; justify-content: center; align-items: center; gap: 5px; }
+        .btn:active { transform: scale(0.98); }
+        .btn-start { background: var(--success); }
+        .btn-stop { background: var(--danger); }
+        .btn-switch { background: var(--dark); }
+        .btn:disabled { background: #ccc; cursor: not-allowed; }
+
+        .result-box { margin-top: 20px; padding: 15px; background: var(--light); border-radius: 10px; border: 1px solid #ddd; }
+        .result-title { font-size: 14px; color: #666; margin-bottom: 10px; }
+        .result-text { font-size: 18px; font-weight: bold; word-break: break-all; color: #111; margin-bottom: 10px; }
+        .btn-copy { background: var(--primary); padding: 8px 15px; font-size: 14px; border-radius: 5px; width: auto; }
+
+        .history-box { margin-top: 20px; padding: 15px; border-top: 2px solid #eee; }
+        .history-title { font-size: 16px; margin-bottom: 10px; color: var(--dark); }
+        .history-list { list-style: none; max-height: 200px; overflow-y: auto; }
+        .history-item { padding: 10px; background: #f1f3f5; margin-bottom: 8px; border-radius: 5px; font-size: 14px; word-break: break-all; border-right: 4px solid var(--primary); }
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        <div class="header">
+            <h1>اسکنر هوشمند</h1>
+        </div>
+
+        <div class="scanner-area">
+            <div id="reader"></div>
+            
+            <div class="controls">
+                <button id="btn-start" class="btn btn-start">شروع اسکن</button>
+                <button id="btn-stop" class="btn btn-stop" disabled>توقف</button>
+                <button id="btn-switch" class="btn btn-switch" disabled>تغییر دوربین</button>
+            </div>
+
+            <div class="result-box">
+                <div class="result-title">نتیجه آخرین اسکن:</div>
+                <div id="result" class="result-text">در انتظار اسکن...</div>
+                <button id="btn-copy" class="btn btn-copy" style="display: none;">کپی کردن متن</button>
+            </div>
+
+            <div class="history-box">
+                <div class="history-title">تاریخچه اسکن‌ها:</div>
+                <ul id="history-list" class="history-list">
+                    <li style="color: #999; font-size: 14px; text-align: center;">هنوز چیزی اسکن نشده است.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const html5QrCode = new Html5Qrcode("reader");
+        const btnStart = document.getElementById("btn-start");
+        const btnStop = document.getElementById("btn-stop");
+        const btnSwitch = document.getElementById("btn-switch");
+      const btnCopy = document.getElementById("btn-copy");
+        const resultDiv = document.getElementById("result");
+        const historyList = document.getElementById("history-list");
+        
+        let cameras = [];
+        let currentCameraId = null;
+        let isScanning = false;
+
+        // مقداردهی اولیه و گرفتن لیست دوربین‌ها
+        Html5Qrcode.getCameras().then(devices => {
+            if (devices && devices.length) {
+                cameras = devices;
+                // پیدا کردن دوربین عقب به عنوان پیش‌فرض
+                const backCamera = cameras.find(cam => cam.label.toLowerCase().includes('back') || cam.label.toLowerCase().includes('environment'));
+                currentCameraId = backCamera ? backCamera.id : cameras[0].id;
+            }
+        }).catch(err => {
+            resultDiv.innerText = "خطا در دسترسی به دوربین! لطفا مجوز بدهید.";
+        });
+
+        // تابع شروع اسکن
+        function startScanning() {
+            if (!currentCameraId) return;
+            
+            html5QrCode.start(
+                currentCameraId, 
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                onScanSuccess
+            ).then(() => {
+                isScanning = true;
+                btnStart.disabled = true;
+                btnStop.disabled = false;
+                btnSwitch.disabled = false;
+                resultDiv.innerText = "در حال اسکن...";
+                btnCopy.style.display = "none";
+            }).catch(err => {
+                alert("خطا در شروع اسکن: " + err);
+            });
+        }
+
+        // تابع توقف اسکن
+        function stopScanning() {
+            if (isScanning) {
+                html5QrCode.stop().then(() => {
+                    isScanning = false;
+                    btnStart.disabled = false;
+                    btnStop.disabled = true;
+                    btnSwitch.disabled = true;
+                }).catch(err => {
+                    console.error(err);
+                });
+            }
+        }
+
+        // تابع موفقیت در اسکن
+        function onScanSuccess(decodedText, decodedResult) {
+            // متوقف کردن اسکن بعد از پیدا کردن کد
+            stopScanning();
+            
+            // نمایش نتیجه
+            resultDiv.innerText = decodedText;
+            btnCopy.style.display = "inline-block";
+            
+            // ذخیره در تاریخچه
+            addToHistory(decodedText);
+            
+            // بوق زدن (اختیاری)
+            try {
+                let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                let oscillator = audioCtx.createOscillator();
+                oscillator.type = 'sine';
+                oscillator.frequency.setValueAtTime(1000, audioCtx.currentTime); 
+                oscillator.connect(audioCtx.destination);
+                oscillator.start();
+                oscillator.stop(audioCtx.currentTime + 0.1);
+            } catch(e) {}
+        }
+
+        // افزودن به تاریخچه
+        function addToHistory(text) {
+            if (historyList.children[0] && historyList.children[0].style.textAlign === "center") {
+                historyList.innerHTML = ""; // حذف پیام خالی بودن
+            }
+            const li = document.createElement("li");
+            li.className = "history-item";
+            li.innerText = text;
+            historyList.prepend(li); // اضافه کردن به بالای لیست
+        }
+
+        // تغییر دوربین (جلو / عقب)
+        function switchCamera() {
+            if (cameras.length < 2) return;
+            
+            const currentIndex = cameras.findIndex(cam => cam.id === currentCameraId);
+            const nextIndex = (currentIndex + 1) % cameras.length;
+            currentCameraId = cameras[nextIndex].id;
+            
+            if (isScanning) {
+                stopScanning();
+                setTimeout(startScanning, 300);
+            }
+        }
+
+        // کپی کردن نتیجه
+        function copyResult() {
+            const text = resultDiv.innerText;
+            if (text && text !== "در انتظار اسکن..." && text !== "در حال اسکن...") {
+              navigator.clipboard.writeText(text).then(() => {
+                    btnCopy.innerText = "کپی شد!";
+                    setTimeout(() => { btnCopy.innerText = "کپی کردن متن"; }, 2000);
+                });
+            }
+        }
+
+        // اتصال دکمه‌ها به توابع
+        btnStart.addEventListener("click", startScanning);
+        btnStop.addEventListener("click", stopScanning);
+        btnSwitch.addEventListener("click", switchCamera);
+        btnCopy.addEventListener("click", copyResult);
+    </script>
+</body>
+</html>
