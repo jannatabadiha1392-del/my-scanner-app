@@ -163,7 +163,7 @@
                 console.error(err);
                 if (String(err).includes("NotAllowedError") || String(err).includes("Permission")) {
                     resultDiv.innerText = "دسترسی دوربین رد شد! از
-                     تنظیمات مرورگر مجوز دوربین را فعال کنید.";
+                        تنظیمات مرورگر مجوز دوربین را فعال کنید.";
                 } else {
                     resultDiv.innerText = "خطا در باز کردن دوربین: " + err;
                 }
@@ -274,7 +274,7 @@
                     },
                     aspectRatio: 1.0
                 };
-             html5QrCode.start(
+                html5QrCode.start(
                     nextCameraId,
                     config,
                     onScanSuccess
